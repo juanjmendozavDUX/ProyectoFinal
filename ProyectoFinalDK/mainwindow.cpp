@@ -13,25 +13,78 @@
 #include <QLabel>
 #include <QMediaPlayer>
 #include <QMovie>
+#include <QPixmap>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QStandardPaths>
+#include <QStyle>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QVideoWidget>
 
 namespace {
-QPushButton* crearBoton(const QString& texto, QWidget* parent)
+QPushButton* crearZonaClic(QWidget* parent)
+{
+    auto* boton = new QPushButton("", parent);
+    boton->setFlat(true);
+    boton->setCursor(Qt::PointingHandCursor);
+    // NoFocus evita que el botón robe las flechas ↑/↓ del teclado a MainWindow
+    boton->setFocusPolicy(Qt::NoFocus);
+    boton->setStyleSheet("QPushButton{background:transparent;border:none;}");
+    return boton;
+}
+
+QPushButton* crearBotonRetro(const QString& texto, QWidget* parent)
 {
     auto* boton = new QPushButton(texto, parent);
     boton->setMinimumHeight(44);
     boton->setFocusPolicy(Qt::StrongFocus);
     boton->setStyleSheet(
-        "QPushButton{background:#7b421f;color:#fff4c7;border:2px solid #e4af55;"
-        "border-radius:8px;font-size:18px;font-weight:bold;padding:6px 16px;}"
-        "QPushButton:focus{background:#bd6a2e;border:3px solid white;}"
+        "QPushButton{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #2a3a8c,stop:1 #141d52);"
+        "color:#e8cf6a;border:3px solid #8f9ab3;border-radius:9px;"
+        "font-family:'Arial Black','Arial';font-size:15px;font-weight:900;padding:6px 14px;}"
+        "QPushButton:hover{border-color:#d9e0ee;}"
+        "QPushButton:focus{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #3c55c4,stop:1 #1c2a78);"
+        "color:#ffe14d;border:3px solid #ffd93b;}"
         );
     return boton;
+}
+
+// Botón visible del menú principal, con el mismo estilo de los botones de "Selecciona dificultad"
+QPushButton* crearBotonMenu(const QString& texto, QWidget* parent)
+{
+    auto* boton = new QPushButton(texto, parent);
+    boton->setCursor(Qt::PointingHandCursor);
+    // NoFocus: las flechas del teclado las sigue manejando MainWindow
+    boton->setFocusPolicy(Qt::NoFocus);
+    boton->setStyleSheet(
+        "QPushButton{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #2a3a8c,stop:1 #141d52);"
+        "color:#e8cf6a;border:3px solid #8f9ab3;border-radius:9px;"
+        "font-family:'Arial Black','Arial';font-size:22px;font-weight:900;letter-spacing:2px;}"
+        "QPushButton:hover{border-color:#d9e0ee;}"
+        "QPushButton[seleccionado=\"true\"]{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #3c55c4,stop:1 #1c2a78);"
+        "color:#ffe14d;border:3px solid #ffd93b;}");
+    return boton;
+}
+
+void marcarSeleccion(QPushButton* boton, bool seleccionado)
+{
+    if (!boton) return;
+    boton->setProperty("seleccionado", seleccionado);
+    boton->style()->unpolish(boton);
+    boton->style()->polish(boton);
+}
+
+QLabel* crearFlechaSelector(QWidget* parent)
+{
+    auto* flecha = new QLabel("▶", parent);
+    flecha->setAlignment(Qt::AlignCenter);
+    flecha->setAttribute(Qt::WA_TransparentForMouseEvents);
+    flecha->setStyleSheet(
+        "color:#ffd93b;background:transparent;border:none;"
+        "font-size:34px;font-weight:900;");
+    return flecha;
 }
 }
 
@@ -121,34 +174,59 @@ MainWindow::MainWindow(QWidget* parent)
 QWidget* MainWindow::crearMenu()
 {
     auto* pagina = new QWidget(this);
-    pagina->setStyleSheet("background:#132a24;");
+    pagina->setObjectName("paginaMenu");
+    pagina->setStyleSheet("#paginaMenu{background:#0d1f19;}");
 
+    // El GIF es 16:9 y la ventana 16:10: se escala por alto y se recortan los lados (antes se estiraba)
     m_fondoAnimado = new QLabel(pagina);
-    m_fondoAnimado->setGeometry(0, 0, 960, 600);
+    m_fondoAnimado->setGeometry(-53, 0, 1067, 600);
     m_fondoAnimado->setScaledContents(true);
     m_fondoAnimado->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_movie = new QMovie(":/fondos/menu.gif", QByteArray(), m_fondoAnimado);
-    m_movie->setScaledSize(QSize(960, 600));
+    m_movie->setScaledSize(QSize(1067, 600));
     m_fondoAnimado->setMovie(m_movie);
     m_movie->start();
 
-    auto* panel = new QWidget(pagina);
-    panel->setGeometry(515, 90, 360, 390);
-    panel->setStyleSheet("background:rgba(15,35,27,205);border:2px solid #d79d4c;border-radius:12px;");
-    auto* layout = new QVBoxLayout(panel);
-    layout->setContentsMargins(24, 24, 24, 24);
-    layout->setSpacing(14);
+    // Franja inferior oscura: tapa el texto que venía dibujado en el GIF y da lugar a los botones reales
+    auto* franja = new QLabel(pagina);
+    franja->setGeometry(0, 456, 960, 144);
+    franja->setAttribute(Qt::WA_TransparentForMouseEvents);
+    franja->setStyleSheet(
+        "background:qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+        "stop:0 rgba(4,8,30,0),stop:0.17 rgba(4,8,30,255),stop:1 rgba(2,4,18,255));");
 
-    auto* titulo = new QLabel("DONKEY KONG\nDEFENSA DEL AMAZONAS", panel);
-    titulo->setAlignment(Qt::AlignCenter);
-    titulo->setStyleSheet("color:#ffe59a;font-size:25px;font-weight:900;border:0;background:transparent;");
-    layout->addWidget(titulo);
+    auto* linea = new QLabel(pagina);
+    linea->setGeometry(180, 476, 600, 2);
+    linea->setAttribute(Qt::WA_TransparentForMouseEvents);
+    linea->setStyleSheet(
+        "background:qlineargradient(x1:0,y1:0,x2:1,y2:0,"
+        "stop:0 rgba(255,217,59,0),stop:0.5 rgba(255,217,59,210),stop:1 rgba(255,217,59,0));");
 
-    m_jugar = crearBoton("JUGAR", panel);
-    m_salir = crearBoton("SALIR", panel);
-    layout->addWidget(m_jugar);
-    layout->addWidget(m_salir);
-    layout->addStretch();
+    m_jugar = crearBotonMenu("JUGAR", pagina);
+    m_jugar->setGeometry(250, 488, 180, 56);
+
+    m_salir = crearBotonMenu("SALIR", pagina);
+    m_salir->setGeometry(530, 488, 180, 56);
+
+    auto* flecha = crearFlechaSelector(pagina);
+    flecha->setObjectName("flechaMenu");
+    flecha->setGeometry(204, 492, 45, 48);
+
+    // La flecha "respira" de lado a lado para indicar la opción elegida
+    auto* pulso = new QTimer(pagina);
+    connect(pulso, &QTimer::timeout, flecha, [flecha] {
+        const int fase = flecha->property("fase").toInt() + 1;
+        flecha->setProperty("fase", fase);
+        flecha->move(flecha->property("baseX").toInt() + ((fase % 2) ? 6 : 0), flecha->y());
+    });
+    pulso->start(280);
+
+    auto* avisoEsc = new QLabel("↑↓ / CLICK: Elegir   |   ENTER: Aceptar   |   ESC: Salir", pagina);
+    avisoEsc->setGeometry(250, 564, 460, 24);
+    avisoEsc->setAlignment(Qt::AlignCenter);
+    avisoEsc->setStyleSheet(
+        "color:#c9d3f2;background:transparent;"
+        "font-size:12px;font-weight:bold;");
 
     connect(m_jugar, &QPushButton::clicked, this, [this] {
         m_paginas->setCurrentWidget(m_dificultad);
@@ -161,23 +239,31 @@ QWidget* MainWindow::crearMenu()
 QWidget* MainWindow::crearDificultad()
 {
     auto* pagina = new QWidget(this);
-    pagina->setStyleSheet("QWidget{border-image:url(:/fondos/dificultad_facil.jpg) 0 0 0 0 stretch stretch;}");
-    auto* layout = new QVBoxLayout(pagina);
-    layout->setContentsMargins(300, 130, 300, 80);
-    layout->setSpacing(14);
+    pagina->setObjectName("paginaDificultad");
 
-    auto* titulo = new QLabel("SELECCIONA UNA DIFICULTAD", pagina);
-    titulo->setAlignment(Qt::AlignCenter);
-    titulo->setStyleSheet("color:white;font-size:25px;font-weight:bold;border:0;background:transparent;");
-    layout->addWidget(titulo);
+    auto* fondo = new QLabel(pagina);
+    fondo->setObjectName("fondoDificultad");
+    fondo->setGeometry(-57, 0, 1075, 600);   // misma proporción de la imagen (antes se estiraba)
+    fondo->setScaledContents(true);
+    fondo->setAttribute(Qt::WA_TransparentForMouseEvents);
+    fondo->setPixmap(QPixmap(":/fondos/dificultad_facil.jpg"));
 
-    m_facil = crearBoton("FÁCIL", pagina);
-    m_dificil = crearBoton("DIFÍCIL", pagina);
-    m_volver = crearBoton("VOLVER", pagina);
-    layout->addWidget(m_facil);
-    layout->addWidget(m_dificil);
-    layout->addWidget(m_volver);
-    layout->addStretch();
+    // Zonas de clic encima de los botones FÁCIL / DIFÍCIL tal como están dibujados
+    m_facil = crearZonaClic(pagina);
+    m_facil->setGeometry(300, 314, 360, 110);
+
+    m_dificil = crearZonaClic(pagina);
+    m_dificil->setGeometry(300, 444, 360, 111);
+
+    m_volver = crearZonaClic(pagina);
+    m_volver->setGeometry(0, 0, 1, 1);
+
+    auto* aviso = new QLabel("↑↓ / CLICK: Elegir dificultad   |   ENTER: Confirmar   |   ESC: Volver", pagina);
+    aviso->setGeometry(220, 566, 520, 26);
+    aviso->setAlignment(Qt::AlignCenter);
+    aviso->setStyleSheet(
+        "color:#ffe9a3;background:rgba(0, 0, 0, 165);border-radius:6px;"
+        "font-size:12px;font-weight:bold;");
 
     connect(m_facil, &QPushButton::clicked, this, [this] {
         m_esDificil = false;
@@ -200,15 +286,16 @@ QWidget* MainWindow::crearDificultad()
 QWidget* MainWindow::crearComoJugar()
 {
     auto* pagina = new QWidget(this);
-    pagina->setStyleSheet("QWidget{border-image:url(:/fondos/nivel1.jpg) 0 0 0 0 stretch stretch;}");
+    pagina->setObjectName("paginaComoJugar");
+    pagina->setStyleSheet("#paginaComoJugar{border-image:url(:/fondos/nivel1.jpg) 0 0 0 0 stretch stretch;}");
 
     auto* capaOscura = new QWidget(pagina);
     capaOscura->setGeometry(0, 0, 960, 600);
-    capaOscura->setStyleSheet("border-image:none;background:rgba(10, 24, 18, 210);");
+    capaOscura->setStyleSheet("background:rgba(4, 8, 30, 205);");
 
     auto* panel = new QWidget(capaOscura);
     panel->setGeometry(150, 55, 660, 490);
-    panel->setStyleSheet("background:rgba(18, 42, 32, 235);border:3px solid #e4af55;border-radius:14px;");
+    panel->setStyleSheet("background:rgba(14, 22, 62, 240);border:3px solid #8f9ab3;border-radius:14px;");
 
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(32, 24, 32, 24);
@@ -216,16 +303,17 @@ QWidget* MainWindow::crearComoJugar()
 
     auto* titulo = new QLabel("CÓMO JUGAR", panel);
     titulo->setAlignment(Qt::AlignCenter);
-    titulo->setStyleSheet("color:#ffe59a;font-size:28px;font-weight:900;border:0;background:transparent;");
+    titulo->setStyleSheet("color:#ffd93b;font-family:'Arial Black','Arial';font-size:30px;font-weight:900;"
+                          "letter-spacing:2px;border:0;background:transparent;");
     layout->addWidget(titulo);
 
     auto* subtitulo = new QLabel("Defiende el Río Amazonas y Leticia usando los controles:", panel);
     subtitulo->setAlignment(Qt::AlignCenter);
-    subtitulo->setStyleSheet("color:#d9ead3;font-size:15px;border:0;background:transparent;");
+    subtitulo->setStyleSheet("color:#c9d3f2;font-size:15px;border:0;background:transparent;");
     layout->addWidget(subtitulo);
 
     auto* cuadroControles = new QWidget(panel);
-    cuadroControles->setStyleSheet("background:rgba(10, 22, 17, 200);border:2px solid #8c6239;border-radius:10px;");
+    cuadroControles->setStyleSheet("background:rgba(6, 10, 34, 210);border:2px solid #3c4f9e;border-radius:10px;");
     auto* grid = new QGridLayout(cuadroControles);
     grid->setContentsMargins(24, 18, 24, 18);
     grid->setHorizontalSpacing(24);
@@ -234,14 +322,15 @@ QWidget* MainWindow::crearComoJugar()
     const QList<QPair<QString, QString>> controles = {
         {"A / Flecha izquierda", "Moverse a la izquierda"},
         {"D / Flecha derecha", "Moverse a la derecha"},
-        {"Espacio / Flecha arriba", "Saltar"},
+        {"Espacio / Flecha arriba", "Saltar / Soltarse de liana"},
         {"F o X", "Atacar / Lanzar barriles"},
-        {"Escape", "Regresar / Saltar cinemática"}
+        {"Escape", "Regresar / Saltar cinemática"},
+        {"Bananas en el aire", "Atrápalas desde las lianas para curarte"}
     };
 
     for (int i = 0; i < controles.size(); ++i) {
         auto* tecla = new QLabel(controles[i].first, cuadroControles);
-        tecla->setStyleSheet("color:#ffd966;font-size:16px;font-weight:bold;border:0;background:transparent;");
+        tecla->setStyleSheet("color:#ffd93b;font-size:16px;font-weight:bold;border:0;background:transparent;");
         auto* accion = new QLabel(controles[i].second, cuadroControles);
         accion->setStyleSheet("color:#ffffff;font-size:16px;border:0;background:transparent;");
         grid->addWidget(tecla, i, 0);
@@ -252,9 +341,9 @@ QWidget* MainWindow::crearComoJugar()
 
     auto* filaBotones = new QHBoxLayout();
     filaBotones->setSpacing(14);
-    m_continuarJuego = crearBoton("NIVEL 1 (RÍO)", panel);
-    m_probarNivel2 = crearBoton("NIVEL 2 (SELVA)", panel);
-    m_volverDificultad = crearBoton("VOLVER", panel);
+    m_continuarJuego = crearBotonRetro("NIVEL 1 (RÍO)", panel);
+    m_probarNivel2 = crearBotonRetro("NIVEL 2 (SELVA)", panel);
+    m_volverDificultad = crearBotonRetro("VOLVER", panel);
     filaBotones->addWidget(m_continuarJuego);
     filaBotones->addWidget(m_probarNivel2);
     filaBotones->addWidget(m_volverDificultad);
@@ -283,38 +372,37 @@ QWidget* MainWindow::crearPaginaVideo()
     auto* pagina = new QWidget(this);
     pagina->setStyleSheet("background:black;");
 
-    auto* layout = new QVBoxLayout(pagina);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addWidget(m_videoWidget, 1);
+    m_videoWidget->setParent(pagina);
+    m_videoWidget->setGeometry(0, 0, 960, 600);
 
-    auto* barraInferior = new QWidget(pagina);
-    barraInferior->setFixedHeight(36);
-    barraInferior->setStyleSheet("background:#0d1a14;border-top:1px solid #d79d4c;");
-    auto* layoutBarra = new QHBoxLayout(barraInferior);
-    layoutBarra->setContentsMargins(16, 4, 16, 4);
-
-    auto* aviso = new QLabel("Presiona ENTER, ESPACIO o ESC para saltar cinemática", barraInferior);
+    auto* aviso = new QLabel("ESC / ENTER: Saltar", pagina);
+    aviso->setGeometry(765, 558, 175, 28);
     aviso->setAlignment(Qt::AlignCenter);
-    aviso->setStyleSheet("color:#ffe59a;font-size:13px;font-weight:bold;border:0;background:transparent;");
-    layoutBarra->addWidget(aviso);
+    aviso->setStyleSheet(
+        "color:#ffe59a;background:rgba(0, 0, 0, 165);border:1px solid #d79d4c;"
+        "border-radius:6px;font-size:12px;font-weight:bold;");
+    aviso->raise();
 
-    layout->addWidget(barraInferior);
     return pagina;
 }
 
 QWidget* MainWindow::crearResultado(bool esVictoria)
 {
     auto* pagina = new QWidget(this);
+    const QString obj = esVictoria ? "paginaVictoria" : "paginaDerrota";
     const QString fondo = esVictoria ? ":/fondos/victoria.jpg" : ":/fondos/derrota.jpg";
-    pagina->setStyleSheet(QString("QWidget{border-image:url(%1) 0 0 0 0 stretch stretch;}").arg(fondo));
+    pagina->setObjectName(obj);
+    pagina->setStyleSheet(QString("#%1{border-image:url(%2) 0 0 0 0 stretch stretch;}").arg(obj, fondo));
 
-    auto* layout = new QVBoxLayout(pagina);
-    layout->setContentsMargins(330, 475, 330, 45);
-    layout->setSpacing(10);
+    auto* botonMenu = crearZonaClic(pagina);
+    botonMenu->setGeometry(0, 0, 960, 600);
 
-    auto* botonMenu = crearBoton("VOLVER AL MENÚ", pagina);
-    layout->addWidget(botonMenu);
+    auto* aviso = new QLabel("ENTER / ESC / CLICK: Volver al menú", pagina);
+    aviso->setGeometry(310, 558, 340, 28);
+    aviso->setAlignment(Qt::AlignCenter);
+    aviso->setStyleSheet(
+        "color:#ffe9a3;background:rgba(0, 0, 0, 165);border-radius:6px;"
+        "font-size:13px;font-weight:bold;");
 
     connect(botonMenu, &QPushButton::clicked, this, [this] {
         m_paginas->setCurrentWidget(m_menu);
@@ -371,12 +459,14 @@ void MainWindow::finalizarVideoActual()
 void MainWindow::mostrarVictoria()
 {
     m_paginas->setCurrentWidget(m_victoria);
+    setFocus();
     reproducirMusica(":/audio/victoria.mp3");
 }
 
 void MainWindow::mostrarDerrota()
 {
     m_paginas->setCurrentWidget(m_derrota);
+    setFocus();
     reproducirMusica(":/audio/derrota.mp3");
 }
 
@@ -421,21 +511,28 @@ void MainWindow::seleccionarBoton(QPushButton* boton)
 
 void MainWindow::enfocarMenu(int indice)
 {
-    const QList<QPushButton*> botones{m_jugar, m_salir};
-    m_menuIndice = (indice + botones.size()) % botones.size();
-    botones[m_menuIndice]->setFocus();
+    m_menuIndice = (indice + 2) % 2;
+    setFocus();
+
+    if (auto* flecha = m_menu->findChild<QLabel*>("flechaMenu")) {
+        const int xFlecha = (m_menuIndice == 0) ? 204 : 484;
+        flecha->setProperty("baseX", xFlecha);
+        flecha->move(xFlecha, 492);
+    }
+    marcarSeleccion(m_jugar, m_menuIndice == 0);
+    marcarSeleccion(m_salir, m_menuIndice == 1);
 }
 
 void MainWindow::enfocarDificultad(int indice)
 {
-    const QList<QPushButton*> botones{m_facil, m_dificil, m_volver};
-    m_dificultadIndice = (indice + botones.size()) % botones.size();
-    botones[m_dificultadIndice]->setFocus();
+    m_dificultadIndice = (indice + 2) % 2;
+    setFocus();
 
-    if (m_dificultadIndice == 1) {
-        m_dificultad->setStyleSheet("QWidget{border-image:url(:/fondos/dificultad_dificil.jpg) 0 0 0 0 stretch stretch;}");
-    } else {
-        m_dificultad->setStyleSheet("QWidget{border-image:url(:/fondos/dificultad_facil.jpg) 0 0 0 0 stretch stretch;}");
+    if (auto* fondo = m_dificultad->findChild<QLabel*>("fondoDificultad")) {
+        const QString ruta = (m_dificultadIndice == 1)
+        ? ":/fondos/dificultad_dificil.jpg"
+        : ":/fondos/dificultad_facil.jpg";
+        fondo->setPixmap(QPixmap(ruta));
     }
 }
 
@@ -467,10 +564,14 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
             reproducirVideoTransicion(":/videos/final_juego.mp4", [this] { mostrarVictoria(); });
             return;
         }
-        if (event->key() == Qt::Key_Up) { enfocarMenu(m_menuIndice - 1); return; }
-        if (event->key() == Qt::Key_Down) { enfocarMenu(m_menuIndice + 1); return; }
+        if (event->key() == Qt::Key_Escape) {
+            close();
+            return;
+        }
+        if (event->key() == Qt::Key_Left || event->key() == Qt::Key_Up) { enfocarMenu(m_menuIndice - 1); return; }
+        if (event->key() == Qt::Key_Right || event->key() == Qt::Key_Down) { enfocarMenu(m_menuIndice + 1); return; }
         if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter || event->key() == Qt::Key_Space) {
-            seleccionarBoton(qobject_cast<QPushButton*>(QApplication::focusWidget()));
+            seleccionarBoton(m_menuIndice == 0 ? m_jugar : m_salir);
             return;
         }
     } else if (m_paginas->currentWidget() == m_dificultad) {
@@ -478,7 +579,7 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
         if (event->key() == Qt::Key_Down) { enfocarDificultad(m_dificultadIndice + 1); return; }
         if (event->key() == Qt::Key_Escape) { m_paginas->setCurrentWidget(m_menu); enfocarMenu(0); reproducirMusica(":/audio/selva.mp3"); return; }
         if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter || event->key() == Qt::Key_Space) {
-            seleccionarBoton(qobject_cast<QPushButton*>(QApplication::focusWidget()));
+            seleccionarBoton(m_dificultadIndice == 0 ? m_facil : m_dificil);
             return;
         }
     } else if (m_paginas->currentWidget() == m_comoJugar) {

@@ -6,10 +6,12 @@
 #include "nivel.h"
 
 class QGraphicsRectItem;
+class QGraphicsEllipseItem;
 class QGraphicsPixmapItem;
 class QGraphicsLineItem;
 class QGraphicsScene;
 class QGraphicsTextItem;
+class QGraphicsSimpleTextItem;
 class QTimer;
 class QKeyEvent;
 class DonyGrafico;
@@ -56,6 +58,12 @@ private:
     QGraphicsPixmapItem* m_bombasGraficas[MAX_BOMBAS]{};
     QGraphicsPixmapItem* m_piranasGraficas[MAX_PIRANAS]{};
     QGraphicsLineItem* m_lianasGraficas[MAX_LIANAS]{};
+    QGraphicsPixmapItem* m_bananasGraficas[MAX_BANANAS]{};
+    QGraphicsEllipseItem* m_brillosBananas[MAX_BANANAS]{};
+    QGraphicsSimpleTextItem* m_textoCuracion = nullptr;
+    int m_bananasVistas = 0;
+    double m_tiempoTextoCuracion = 0.0;
+    int m_cuadroJuego = 0;
     QPixmap m_soldadoSheet;
     QPixmap m_avion1Sheet;
     QPixmap m_avion2Sheet;

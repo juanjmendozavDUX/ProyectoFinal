@@ -4,17 +4,45 @@
 
 #include <QBrush>
 #include <QColor>
+#include <QGraphicsEllipseItem>
 #include <QGraphicsLineItem>
 #include <QGraphicsPixmapItem>
 #include <QGraphicsRectItem>
 #include <QGraphicsScene>
+#include <QGraphicsSimpleTextItem>
 #include <QGraphicsTextItem>
 #include <QKeyEvent>
 #include <QLineF>
 #include <QPen>
 #include <QPixmap>
+#include <QRadialGradient>
 #include <QTimer>
 #include <QTransform>
+
+namespace {
+// Dibuja el cuadro actual del soldado. Recorta la hoja igual que antes (20x16 -> 72x58)
+// y, si fue derrotado, lo muestra saliendo despedido mientras se desvanece.
+void pintarSoldado(QGraphicsPixmapItem* item, const Soldado& soldado, const QPixmap& hoja)
+{
+    item->setVisible(soldado.visible());
+    if (!soldado.visible()) return;
+    item->setPos(soldado.posicion());
+    const int cuadro = soldado.cuadroAnimacion() % 6;
+    QPixmap imagen = hoja.copy((cuadro % 3) * 20, (cuadro / 3) * 16, 20, 16)
+                         .scaled(72, 58, Qt::KeepAspectRatio, Qt::FastTransformation);
+    if (!soldado.mirandoDerecha()) imagen = imagen.transformed(QTransform().scale(-1, 1));
+    item->setPixmap(imagen);
+    item->setTransformOriginPoint(36.0, 29.0);
+    if (soldado.activo()) {
+        item->setRotation(0.0);
+        item->setOpacity(1.0);
+    } else {
+        const double t = soldado.progresoMuerte();
+        item->setRotation((soldado.mirandoDerecha() ? -1.0 : 1.0) * 100.0 * t);
+        item->setOpacity(1.0 - t * t);
+    }
+}
+}
 
 GameWidget::GameWidget(QWidget* parent)
     : QGraphicsView(parent),
@@ -83,6 +111,25 @@ void GameWidget::crearEntidadesGraficas()
         m_lianasGraficas[i]->setZValue(3);
         m_escena->addItem(m_lianasGraficas[i]);
     }
+    // Bananas curativas en el aire, con un brillo suave para verlas sobre la selva
+    const QPixmap banana = QPixmap(":/sprites/bananas.png").scaled(36, 36, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    QRadialGradient degradado(QPointF(28.0, 28.0), 28.0);
+    degradado.setColorAt(0.0, QColor(255, 240, 130, 205));
+    degradado.setColorAt(0.6, QColor(255, 215, 70, 105));
+    degradado.setColorAt(1.0, QColor(255, 200, 40, 0));
+    for (int i = 0; i < MAX_BANANAS; ++i) {
+        m_brillosBananas[i] = m_escena->addEllipse(0, 0, 56, 56, Qt::NoPen, QBrush(degradado));
+        m_brillosBananas[i]->setZValue(6);
+        m_brillosBananas[i]->setVisible(false);
+        m_bananasGraficas[i] = m_escena->addPixmap(banana);
+        m_bananasGraficas[i]->setZValue(7);
+        m_bananasGraficas[i]->setVisible(false);
+    }
+    m_textoCuracion = m_escena->addSimpleText("", QFont("Arial", 18, QFont::Black));
+    m_textoCuracion->setBrush(QColor(255, 236, 90));
+    m_textoCuracion->setPen(QPen(QColor(70, 35, 0), 1.5));   // borde oscuro para leerse sobre el cielo
+    m_textoCuracion->setZValue(32);
+    m_textoCuracion->setVisible(false);
 }
 
 void GameWidget::actualizarEntidadesGraficas()
@@ -109,17 +156,8 @@ void GameWidget::actualizarEntidadesGraficas()
             m_avionesGraficos[i]->setPixmap(imagen);
         }
     }
-    for (int i = 0; i < MAX_SOLDADOS; ++i) {
-        m_soldadosGraficos[i]->setVisible(soldados[i].activo());
-        m_soldadosGraficos[i]->setPos(soldados[i].posicion());
-        if (soldados[i].activo()) {
-            const int cuadro = soldados[i].cuadroAnimacion() % 6;
-            QPixmap imagen = m_soldadoSheet.copy((cuadro % 3) * 20, (cuadro / 3) * 16, 20, 16)
-                                 .scaled(72, 58, Qt::KeepAspectRatio, Qt::FastTransformation);
-            if (!soldados[i].mirandoDerecha()) imagen = imagen.transformed(QTransform().scale(-1, 1));
-            m_soldadosGraficos[i]->setPixmap(imagen);
-        }
-    }
+    for (int i = 0; i < MAX_SOLDADOS; ++i)
+        pintarSoldado(m_soldadosGraficos[i], soldados[i], m_soldadoSheet);
     for (int i = 0; i < MAX_BOMBAS; ++i) {
         m_bombasGraficas[i]->setVisible(bombas[i].activa());
         m_bombasGraficas[i]->setPos(bombas[i].posicion());
@@ -131,6 +169,35 @@ void GameWidget::actualizarEntidadesGraficas()
     for (int i = 0; i < MAX_LIANAS; ++i) {
         m_lianasGraficas[i]->setVisible(lianas[i].activa());
         m_lianasGraficas[i]->setLine(QLineF(lianas[i].anclaje(), lianas[i].extremo()));
+    }
+    for (int i = 0; i < MAX_BANANAS; ++i) {
+        const bool activa = m_nivel->bananaActiva(i);
+        m_bananasGraficas[i]->setVisible(activa);
+        m_brillosBananas[i]->setVisible(activa);
+        if (!activa) continue;
+        const QPointF p = m_nivel->posicionBanana(i);
+        m_bananasGraficas[i]->setPos(p);
+        m_brillosBananas[i]->setPos(p.x() - 10.0, p.y() - 10.0);
+        // parpadea cuando está por desaparecer
+        const double opacidad = (m_nivel->bananaPorDesaparecer(i) && (m_cuadroJuego / 6) % 2) ? 0.3 : 1.0;
+        m_bananasGraficas[i]->setOpacity(opacidad);
+        m_brillosBananas[i]->setOpacity(opacidad);
+    }
+    // "+25" flotando cuando Donky atrapa una banana
+    if (m_nivel->bananasRecogidas() != m_bananasVistas) {
+        m_bananasVistas = m_nivel->bananasRecogidas();
+        m_tiempoTextoCuracion = 0.9;
+        m_textoCuracion->setText(QString("+%1").arg(m_nivel->curacionBanana()));
+    }
+    if (m_tiempoTextoCuracion > 0.0) {
+        const double t = 1.0 - m_tiempoTextoCuracion / 0.9;
+        const QPointF p = m_nivel->ultimaBananaRecogida();
+        m_textoCuracion->setPos(p.x(), p.y() - 6.0 - 40.0 * t);
+        m_textoCuracion->setOpacity(1.0 - t * t);
+        m_textoCuracion->setVisible(true);
+        m_tiempoTextoCuracion -= 0.016;
+    } else {
+        m_textoCuracion->setVisible(false);
     }
 }
 
@@ -147,6 +214,11 @@ void GameWidget::iniciarPrueba(bool esDificil)
     for (int i = 0; i < MAX_BOMBAS; ++i) m_bombasGraficas[i] = nullptr;
     for (int i = 0; i < MAX_PIRANAS; ++i) m_piranasGraficas[i] = nullptr;
     for (int i = 0; i < MAX_LIANAS; ++i) m_lianasGraficas[i] = nullptr;
+    for (int i = 0; i < MAX_BANANAS; ++i) { m_bananasGraficas[i] = nullptr; m_brillosBananas[i] = nullptr; }
+    m_textoCuracion = nullptr;
+    m_bananasVistas = 0;
+    m_tiempoTextoCuracion = 0.0;
+    m_cuadroJuego = 0;
 
     QPixmap fondo(":/fondos/nivel1.jpg");
     m_escena->setBackgroundBrush(QBrush(fondo.scaled(960, 560, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)));
@@ -203,6 +275,7 @@ void GameWidget::actualizarJuego()
 {
     if (!m_activo || !m_nivel) return;
     m_nivel->actualizar(0.016);
+    ++m_cuadroJuego;
     if (m_donyGrafico) m_donyGrafico->actualizarVista();
     actualizarEntidadesGraficas();
     Donky* dk = m_nivel->donky();

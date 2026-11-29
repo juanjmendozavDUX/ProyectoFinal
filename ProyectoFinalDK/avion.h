@@ -6,9 +6,10 @@ class Avion
 {
 public:
     Avion();
-    void activar(const QPointF& posicion, double velocidad);
+    void activar(const QPointF& posicion, double velocidad, int vida = 2);
     void desactivar();
     void actualizar(double deltaTime);
+    void recibirDanio(int cantidad);
     bool activo() const { return m_activo; }
     bool debeLanzarSoldado();
     bool debeLanzarBomba(const QPointF& objetivo);
@@ -20,6 +21,8 @@ private:
     double m_velocidad;
     double m_tiempoLanzamiento;
     double m_tiempoBomba;
+    double m_tiempoInvulnerable = 0.0;
+    int m_vida = 2;
     bool m_lanzo;
     bool m_activo;
 };
